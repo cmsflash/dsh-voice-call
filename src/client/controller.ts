@@ -58,6 +58,10 @@ export class CallController {
   }
 
   private set(patch: Partial<CallView>): void {
+    // Audio arrives in bursts of identical state; a new snapshot per chunk
+    // would re-render every subscriber once per chunk.
+    const keys = Object.keys(patch) as (keyof CallView)[]
+    if (keys.every(key => this.view[key] === patch[key])) return
     this.view = { ...this.view, ...patch }
     for (const listener of this.listeners) listener()
   }

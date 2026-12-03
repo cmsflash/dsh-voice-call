@@ -1,0 +1,52 @@
+/**
+ * `@dsh-external/dsh-voice-call`: a voice call with one thread.
+ *
+ * A realtime speech model holds the conversation. It cannot do work: it hands
+ * every request to the thread the call was started from, and reports what the
+ * thread writes. The Host half owns the provider key, the provider socket and
+ * the thread link; the browser half owns the microphone, playback and the
+ * call controls.
+ * @module @dsh-external/dsh-voice-call
+ */
+import type { Context } from '@deepseek-ai/cordis';
+import z from '@deepseek-ai/schemastery';
+export { SOCKET_PATH, WORKLET_PATH, SAMPLE_RATE, CLIENT_EVENTS } from './protocol.ts';
+export type { CallEvent } from './protocol.ts';
+export { realtimeUrl } from './call.ts';
+export { clip, toolLine, visibleText } from './thread.ts';
+/** Cordis plugin name used by loader diagnostics. */
+export declare const name = "voice-call";
+/** Services this bundle needs from the Host. */
+export declare const inject: string[];
+/** One realtime route. The map key is the provider id the browser may name. */
+export interface RouteConfig {
+    /** Gateway model name, for example `xai/grok-voice-agent`. */
+    model: string;
+    /** Environment reference holding the key. */
+    apiKeyEnv?: string;
+    /** Literal key, for a deployment that uses no reference. */
+    apiKey?: string;
+    /** Route base including `/v1`. */
+    baseURL?: string;
+    /** Environment reference holding the base. */
+    baseURLEnv?: string;
+}
+/** Bundle config: the routes and what a call tells the speech model. */
+export interface Config {
+    /** Route a call uses when the browser names none. */
+    provider: string;
+    providers: Record<string, RouteConfig>;
+    /** How many of the thread's latest messages introduce it to the speech model. */
+    recentMessages: number;
+    /** Longest thread message passed to the speech model in one piece. */
+    progressChars: number;
+    /** A call ends itself after this long. */
+    maxCallMinutes: number;
+}
+export declare const Config: z<Config>;
+/**
+ * Mount the call socket and the capture worklet route.
+ * @param ctx - Host context.
+ * @param config - bundle config.
+ */
+export declare function apply(ctx: Context, config: Config): void;

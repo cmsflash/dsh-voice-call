@@ -1,0 +1,24 @@
+# One installable bundle row mounts the call socket, the thread link, and the
+# Web call controls.
+#
+# `provider` picks the route a call uses unless the browser names another one
+# from `providers`. Each route is an OpenAI-realtime-compatible websocket:
+# `<baseURL>/realtime?model=<model>`. The gateway holds the provider keys, so a
+# route needs only the gateway key.
+- insert:
+    - id: voice-call
+      name: '@dsh-external/dsh-voice-call'
+      config:
+        provider: xai
+        providers:
+          xai:
+            model: xai/grok-voice-agent
+            apiKeyEnv: LITELLM_API_KEY
+            baseURLEnv: LITELLM_BASE_URL
+          openai:
+            model: openai/gpt-realtime-2.1
+            apiKeyEnv: LITELLM_API_KEY
+            baseURLEnv: LITELLM_BASE_URL
+        recentMessages: 3
+        progressChars: 1500
+        maxCallMinutes: 120

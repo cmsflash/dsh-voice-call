@@ -138,16 +138,47 @@ export async function followThread(
   }
 }
 
+/** The wording around each request a call sends into its thread. */
+export interface RequestWording {
+  /** First line: says where the text came from. Empty omits it. */
+  readonly header: string
+  /** Last line: tells the thread how its reply is used. Empty omits it. */
+  readonly footer: string
+  /** Add the person's words as recognized, after the request. */
+  readonly includeSpokenWords: boolean
+}
+
+/** The wording a call uses when the deployment configures none. */
+export const DEFAULT_REQUEST: RequestWording = {
+  header: '[voice call: the user spoke; the call\'s speech model wrote this request]',
+  footer: 'Your reply is summarised aloud: lead with the answer, and write a short line before each long step.',
+  includeSpokenWords: true,
+}
+
+/**
+ * The text of one request as the thread receives it.
+ * @param prompt - the request as the speech model worded it.
+ * @param spoken - the person's last utterance as recognized, or '' when unknown.
+ * @param wording - the configured header, footer and whether to quote the words.
+ * @returns the message text.
+ */
+export function requestText(prompt: string, spoken: string, wording: RequestWording): string {
+  return [
+    ...wording.header === '' ? [] : [wording.header, ''],
+    prompt,
+    ...wording.includeSpokenWords && spoken !== '' ? ['', `The user's words as recognized: "${spoken}"`] : [],
+    ...wording.footer === '' ? [] : ['', wording.footer],
+  ].join('\n')
+}
+
 /**
  * Send one spoken request into the thread as a steering message.
- *
- * The first line says where the text came from, because the speech model
- * words the request and the person only spoke it.
  *
  * @param control - the Host's session controller.
  * @param sessionId - the Session the call speaks for.
  * @param prompt - the request as the speech model worded it.
  * @param spoken - the person's last utterance as recognized, or '' when unknown.
+ * @param wording - the wording around the request.
  * @param signal - cancels delivery.
  */
 export async function promptThread(
@@ -155,20 +186,13 @@ export async function promptThread(
   sessionId: string,
   prompt: string,
   spoken: string,
+  wording: RequestWording,
   signal: AbortSignal,
 ): Promise<void> {
-  const text = [
-    '[voice call: the user spoke; the call\'s speech model wrote this request]',
-    '',
-    prompt,
-    ...spoken === '' ? [] : ['', `The user's words as recognized: "${spoken}"`],
-    '',
-    'Your reply is summarised aloud: lead with the answer, and write a short line before each long step.',
-  ].join('\n')
   await control.prompt({
     requestId: randomUUID(),
     sessionId,
     mode: 'steer',
-    content: [{ type: 'text', text }],
+    content: [{ type: 'text', text: requestText(prompt, spoken, wording) }],
   }, signal)
 }

@@ -15,15 +15,17 @@ import type { Duplex } from 'node:stream'
 import type { Context } from '@deepseek-ai/cordis'
 import z from '@deepseek-ai/schemastery'
 import { WebSocketServer } from 'ws'
-import { runCall } from './call.ts'
+import { DEFAULT_STYLE, runCall } from './call.ts'
 import type { CallRoute } from './call.ts'
 import { SOCKET_PATH, WORKLET_PATH } from './protocol.ts'
-import type { SessionControl } from './thread.ts'
+import { DEFAULT_REQUEST } from './thread.ts'
+import type { RequestWording, SessionControl } from './thread.ts'
 
 export { SOCKET_PATH, WORKLET_PATH, SAMPLE_RATE, CLIENT_EVENTS } from './protocol.ts'
 export type { CallEvent } from './protocol.ts'
-export { realtimeUrl } from './call.ts'
-export { clip, toolLine, visibleText } from './thread.ts'
+export { DEFAULT_STYLE, realtimeUrl, sessionSetup } from './call.ts'
+export { DEFAULT_REQUEST, clip, requestText, toolLine, visibleText } from './thread.ts'
+export type { RequestWording } from './thread.ts'
 
 /** Cordis plugin name used by loader diagnostics. */
 export const name = 'voice-call'
@@ -43,6 +45,13 @@ export interface RouteConfig {
   baseURL?: string
   /** Environment reference holding the base. */
   baseURLEnv?: string
+  /**
+   * Provider session settings, sent as given in the call's setup message:
+   * voice, turn detection, speed, language and whatever else the provider's
+   * realtime API accepts. `type` and `instructions` are the call's own, and
+   * the hand-off tool is added to any `tools` listed here.
+   */
+  session?: Record<string, unknown>
 }
 
 /** Bundle config: the routes and what a call tells the speech model. */
@@ -50,6 +59,10 @@ export interface Config {
   /** Route a call uses when the browser names none. */
   provider: string
   providers: Record<string, RouteConfig>
+  /** How the voice speaks: tone, length, what to leave out. */
+  style: string
+  /** The wording around each request sent into the thread. */
+  request: RequestWording
   /** How many of the thread's latest messages introduce it to the speech model. */
   recentMessages: number
   /** Longest thread message passed to the speech model in one piece. */
@@ -66,7 +79,15 @@ export const Config: z<Config> = z.object({
     apiKey: z.string(),
     baseURL: z.string(),
     baseURLEnv: z.string(),
+    session: z.any(),
   })).required(),
+  // Defaulted, so a profile row written before these existed keeps loading.
+  style: z.string().default(DEFAULT_STYLE),
+  request: z.object({
+    header: z.string().default(DEFAULT_REQUEST.header),
+    footer: z.string().default(DEFAULT_REQUEST.footer),
+    includeSpokenWords: z.boolean().default(DEFAULT_REQUEST.includeSpokenWords),
+  }).default(DEFAULT_REQUEST),
   recentMessages: z.number().step(1).min(0).required(),
   progressChars: z.number().step(1).min(1).required(),
   maxCallMinutes: z.number().step(1).min(1).required(),
@@ -111,7 +132,11 @@ export function apply(ctx: Context, config: Config): void {
     const baseURL = route.baseURL ?? await secret(route.baseURLEnv)
     if (apiKey === undefined || apiKey === '') throw new Error(`provider "${id}" has no key`)
     if (baseURL === undefined || baseURL === '') throw new Error(`provider "${id}" has no base URL`)
-    return { id, model: route.model, baseURL, apiKey }
+    const session = route.session ?? {}
+    if (typeof session !== 'object' || session === null || Array.isArray(session)) {
+      throw new Error(`provider "${id}" has a session setting that is not an object`)
+    }
+    return { id, model: route.model, baseURL, apiKey, session }
   }
 
   const sockets = new WebSocketServer({ noServer: true })
@@ -148,6 +173,8 @@ export function apply(ctx: Context, config: Config): void {
               route,
               sessionId,
               control: host.sessionController,
+              style: config.style,
+              request: config.request,
               recentMessages: config.recentMessages,
               progressChars: config.progressChars,
               maxCallMs: config.maxCallMinutes * 60_000,

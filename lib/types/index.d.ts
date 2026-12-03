@@ -10,10 +10,12 @@
  */
 import type { Context } from '@deepseek-ai/cordis';
 import z from '@deepseek-ai/schemastery';
+import type { RequestWording } from './thread.ts';
 export { SOCKET_PATH, WORKLET_PATH, SAMPLE_RATE, CLIENT_EVENTS } from './protocol.ts';
 export type { CallEvent } from './protocol.ts';
-export { realtimeUrl } from './call.ts';
-export { clip, toolLine, visibleText } from './thread.ts';
+export { DEFAULT_STYLE, realtimeUrl, sessionSetup } from './call.ts';
+export { DEFAULT_REQUEST, clip, requestText, toolLine, visibleText } from './thread.ts';
+export type { RequestWording } from './thread.ts';
 /** Cordis plugin name used by loader diagnostics. */
 export declare const name = "voice-call";
 /** Services this bundle needs from the Host. */
@@ -30,12 +32,23 @@ export interface RouteConfig {
     baseURL?: string;
     /** Environment reference holding the base. */
     baseURLEnv?: string;
+    /**
+     * Provider session settings, sent as given in the call's setup message:
+     * voice, turn detection, speed, language and whatever else the provider's
+     * realtime API accepts. `type` and `instructions` are the call's own, and
+     * the hand-off tool is added to any `tools` listed here.
+     */
+    session?: Record<string, unknown>;
 }
 /** Bundle config: the routes and what a call tells the speech model. */
 export interface Config {
     /** Route a call uses when the browser names none. */
     provider: string;
     providers: Record<string, RouteConfig>;
+    /** How the voice speaks: tone, length, what to leave out. */
+    style: string;
+    /** The wording around each request sent into the thread. */
+    request: RequestWording;
     /** How many of the thread's latest messages introduce it to the speech model. */
     recentMessages: number;
     /** Longest thread message passed to the speech model in one piece. */

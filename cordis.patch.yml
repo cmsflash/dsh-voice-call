@@ -5,6 +5,15 @@
 # from `providers`. Each route is an OpenAI-realtime-compatible websocket:
 # `<baseURL>/realtime?model=<model>`. The gateway holds the provider keys, so a
 # route needs only the gateway key.
+#
+# A route's `session` map is sent to the provider as given in the call's setup
+# message, so its keys are the provider's own: on xAI for example `voice`,
+# `reasoning.effort`, `turn_detection.silence_duration_ms`,
+# `audio.output.speed`. The provider validates them. README.md lists the keys
+# each provider documents.
+#
+# `style` is how the voice speaks; `request` is the wording around each request
+# sent into the thread. Both default to the values the plugin ships with.
 - insert:
     - id: voice-call
       name: '@dsh-external/dsh-voice-call'

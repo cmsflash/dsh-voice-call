@@ -4,7 +4,13 @@ Voice calls with a [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-ha
 
 ## Install
 
-Not published to npm. Link a local checkout, which serves `lib/` directly:
+Not published to npm. Install from GitHub:
+
+```sh
+dsh plugin --profile web add github:cmsflash/dsh-voice-call
+```
+
+Or link a local checkout, which serves `lib/` directly:
 
 ```sh
 dsh plugin --profile web add link:/path/to/dsh-voice-call

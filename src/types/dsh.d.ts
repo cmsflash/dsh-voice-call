@@ -7,7 +7,7 @@ declare module '*.module.css' {
 
 declare module '@deepseek-ai/cordis' {
   export interface Context {
-    readonly logger: { warn(message: string): void }
+    readonly logger: { info(message: string): void, warn(message: string): void }
     /**
      * Registers a teardown-bound effect. The factory returns a disposer, a
      * generator yielding disposers, or nothing.

@@ -15,15 +15,16 @@ import type { Duplex } from 'node:stream'
 import type { Context } from '@deepseek-ai/cordis'
 import z from '@deepseek-ai/schemastery'
 import { WebSocketServer } from 'ws'
-import { DEFAULT_STYLE, runCall } from './call.ts'
+import { Call, DEFAULT_STYLE } from './call.ts'
 import type { CallRoute } from './call.ts'
-import { SOCKET_PATH, WORKLET_PATH } from './protocol.ts'
+import { CALL_GONE_CODE, SOCKET_PATH, WORKLET_PATH } from './protocol.ts'
 import { DEFAULT_REQUEST } from './thread.ts'
 import type { RequestWording, SessionControl } from './thread.ts'
 
-export { SOCKET_PATH, WORKLET_PATH, SAMPLE_RATE, CLIENT_EVENTS } from './protocol.ts'
-export type { CallEvent } from './protocol.ts'
-export { DEFAULT_STYLE, realtimeUrl, sessionSetup } from './call.ts'
+export { SOCKET_PATH, WORKLET_PATH, SAMPLE_RATE, CLIENT_EVENTS, HANG_UP_CODE, CALL_GONE_CODE } from './protocol.ts'
+export type { BrowserEvent, CallEvent } from './protocol.ts'
+export { Call, DEFAULT_STYLE, realtimeUrl, sessionSetup } from './call.ts'
+export type { CallOptions, CallRoute } from './call.ts'
 export { DEFAULT_REQUEST, clip, requestText, toolLine, visibleText } from './thread.ts'
 export type { RequestWording } from './thread.ts'
 
@@ -69,6 +70,10 @@ export interface Config {
   progressChars: number
   /** A call ends itself after this long. */
   maxCallMinutes: number
+  /** How long a call waits for a browser whose connection dropped, such as a phone that locked. */
+  resumeSeconds: number
+  /** How often the Host checks that the browser is still there. */
+  heartbeatSeconds: number
 }
 
 export const Config: z<Config> = z.object({
@@ -91,6 +96,8 @@ export const Config: z<Config> = z.object({
   recentMessages: z.number().step(1).min(0).required(),
   progressChars: z.number().step(1).min(1).required(),
   maxCallMinutes: z.number().step(1).min(1).required(),
+  resumeSeconds: z.number().step(1).min(0).default(120),
+  heartbeatSeconds: z.number().step(1).min(1).default(15),
 })
 
 interface HostContext extends Context {
@@ -140,9 +147,11 @@ export function apply(ctx: Context, config: Config): void {
   }
 
   const sockets = new WebSocketServer({ noServer: true })
+  const calls = new Map<string, Call>()
 
   host.effect(function* () {
     yield () => {
+      for (const call of [...calls.values()]) call.end('the plugin stopped')
       for (const client of sockets.clients) client.close()
       sockets.close()
     }
@@ -162,14 +171,27 @@ export function apply(ctx: Context, config: Config): void {
         const query = new URL(req.url ?? '/', 'http://x').searchParams
         const sessionId = query.get('session') ?? ''
         const provider = query.get('provider') ?? config.provider
+        const resume = query.get('resume')
         sockets.handleUpgrade(req, socket, head, (client) => {
           if (sessionId === '') {
             client.send(JSON.stringify({ type: 'call.error', message: 'No thread was named for the call.' }))
             client.close()
             return
           }
+          if (resume !== null) {
+            const call = calls.get(resume)
+            if (call === undefined || call.sessionId !== sessionId) {
+              host.logger.info(`voice-call: a browser tried to resume call ${resume.slice(0, 8)}, which has ended`)
+              client.send(JSON.stringify({ type: 'call.error', message: 'The call has ended.' }))
+              client.close(CALL_GONE_CODE)
+              return
+            }
+            call.attach(client)
+            return
+          }
           resolveRoute(provider).then((route) => {
-            runCall(client, {
+            if (client.readyState !== client.OPEN) return
+            const call = new Call({
               route,
               sessionId,
               control: host.sessionController,
@@ -178,8 +200,12 @@ export function apply(ctx: Context, config: Config): void {
               recentMessages: config.recentMessages,
               progressChars: config.progressChars,
               maxCallMs: config.maxCallMinutes * 60_000,
+              resumeMs: config.resumeSeconds * 1000,
+              heartbeatMs: config.heartbeatSeconds * 1000,
+              log: message => host.logger.info(message),
               warn: message => host.logger.warn(message),
-            })
+            }, client, ended => { calls.delete(ended.id) })
+            calls.set(call.id, call)
           }, (error: unknown) => {
             host.logger.warn(`voice-call: ${String(error)}`)
             client.send(JSON.stringify({ type: 'call.error', message: 'The speech service is not configured.' }))

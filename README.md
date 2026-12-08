@@ -22,6 +22,8 @@ Restart the profile afterwards; host plugins mount at boot. The checkout needs `
 
 A handset button sits in the composer, before the model selector. It starts a call with the open thread. A bar below the conversation header shows what the call is doing and what the voice says, with Mute and Hang up; it stays while you open other threads. One call exists per page.
 
+A dropped connection does not end the call. When the call socket closes without a hang-up, or stops answering pings, the Host keeps the speech session and the thread link for `resumeSeconds`, and the page reconnects with the call's id; the bar says "Reconnecting…" meanwhile. A reply the voice was giving, or a result the thread delivered, is spoken once the page is back. When the page becomes visible again it also restarts audio, reopens a microphone the browser ended, and asks again for the screen wake lock, which browsers release whenever a page is hidden. Reconnects of the app's own Host connection do not touch the call.
+
 What you say is sent into the thread as a steering message. Its first line says the speech model worded it, and it ends with your words as recognized. While the thread works, the speech model receives the thread's visible text and the names of the tools it runs, so it can answer "how is it going?". Speaking again while the thread works steers it.
 
 ## What it mounts
@@ -47,6 +49,8 @@ The browser opens one websocket per call at `/dsh-voice-call/socket?session=<id>
 | `recentMessages` | How many of the thread's latest messages introduce it to the speech model at call start. |
 | `progressChars` | Longest thread message passed to the speech model in one piece; longer ones are cut. |
 | `maxCallMinutes` | A call ends itself after this long. |
+| `resumeSeconds` | How long a call waits for a page whose connection dropped, such as a phone that locked. `0` ends the call at once. Default 120. |
+| `heartbeatSeconds` | How often the Host pings the page; a ping still unanswered at the next one counts as a dropped connection. Default 15. |
 
 The bundled patch routes `xai` (`xai/grok-voice-agent`) and `openai` (`openai/gpt-realtime-2.1`) through the gateway named by `LITELLM_BASE_URL`, with `LITELLM_API_KEY`.
 
@@ -95,7 +99,11 @@ providers:
 
 The xAI column is from xAI's voice agent documentation and was exercised against the gateway. The OpenAI column is from OpenAI's published API description of an older realtime generation and is untested.
 
-Not settable: the audio format and sample rate, which the browser half fixes at 24 kHz PCM16, and session resumption, which the plugin does not implement.
+Not settable: the audio format and sample rate, which the browser half fixes at 24 kHz PCM16.
+
+## Logs
+
+Each call logs at info level under the logger name `voice-call`: its start, every dropped connection and resume, why it ended (hung up, not resumed in time, the provider closed with a code, time limit, thread lost), and what the page noticed: page hidden or visible, microphone muted or ended, audio suspended or interrupted, wake lock released or refused, network offline. Notes from a suspended page arrive when it is back and say how long ago they happened. A profile whose console logger prints only warnings needs `voice-call: 2` under the `logger-console` row's `levels` to show them.
 
 ## Data
 
@@ -104,7 +112,8 @@ Call audio goes from the browser to the Host, from the Host to the gateway, and 
 ## Known limits
 
 - Audio is relayed through the Host. A direct browser-to-provider connection needs a short-lived token from the provider, which the gateway issues for OpenAI only.
-- A browser keeps the microphone only while the page is in the foreground on phones; the call asks the screen to stay on.
+- A locked iPhone suspends a home-screen web app: no microphone, no audio, no network until it is unlocked. The call resumes if that is within `resumeSeconds`; talking through a locked iPhone needs a native app. Chrome on Android normally keeps a page that holds the microphone running, with a "using your microphone" notification, so a call there can continue while locked; this is not yet checked on a device.
+- The screen wake lock only stops the screen from turning off by itself; the power button still locks the phone.
 - Approvals and questions the thread raises are not spoken; answer them in the thread.
 - The speech model words the request. Check the thread when the exact wording matters.
 

@@ -11,9 +11,10 @@
 import type { Context } from '@deepseek-ai/cordis';
 import z from '@deepseek-ai/schemastery';
 import type { RequestWording } from './thread.ts';
-export { SOCKET_PATH, WORKLET_PATH, SAMPLE_RATE, CLIENT_EVENTS } from './protocol.ts';
-export type { CallEvent } from './protocol.ts';
-export { DEFAULT_STYLE, realtimeUrl, sessionSetup } from './call.ts';
+export { SOCKET_PATH, WORKLET_PATH, SAMPLE_RATE, CLIENT_EVENTS, HANG_UP_CODE, CALL_GONE_CODE } from './protocol.ts';
+export type { BrowserEvent, CallEvent } from './protocol.ts';
+export { Call, DEFAULT_STYLE, realtimeUrl, sessionSetup } from './call.ts';
+export type { CallOptions, CallRoute } from './call.ts';
 export { DEFAULT_REQUEST, clip, requestText, toolLine, visibleText } from './thread.ts';
 export type { RequestWording } from './thread.ts';
 /** Cordis plugin name used by loader diagnostics. */
@@ -55,6 +56,10 @@ export interface Config {
     progressChars: number;
     /** A call ends itself after this long. */
     maxCallMinutes: number;
+    /** How long a call waits for a browser whose connection dropped, such as a phone that locked. */
+    resumeSeconds: number;
+    /** How often the Host checks that the browser is still there. */
+    heartbeatSeconds: number;
 }
 export declare const Config: z<Config>;
 /**

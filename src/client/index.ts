@@ -30,10 +30,6 @@ export function apply(ctx: any): void {
   const call = new CallController()
   ctx.effect(() => () => { call.dispose() }, 'voice-call: controller')
 
-  // The Host socket does not outlive the connection, and a call that keeps the
-  // microphone open after it would be listening to nobody.
-  ctx.on('connection/reset', () => { call.hangUp() })
-
   ctx.slots.inject('conversation.input.right', () => ctx.slots.register({
     name: 'conversation.input.right',
     id: 'voice-call',

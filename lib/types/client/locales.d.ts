@@ -6,6 +6,7 @@ export declare const zh: {
     'action.mute': string;
     'action.unmute': string;
     'state.connecting': string;
+    'state.reconnecting': string;
     'state.listening': string;
     'state.hearing': string;
     'state.thinking': string;
@@ -29,6 +30,7 @@ export declare const en: {
     'action.mute': string;
     'action.unmute': string;
     'state.connecting': string;
+    'state.reconnecting': string;
     'state.listening': string;
     'state.hearing': string;
     'state.thinking': string;
